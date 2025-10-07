@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gestión de productos - CRUD</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#ffffff;--accent:#ff7a18;--muted:#666}
+    body{font-family:Inter,system-ui,Arial,Helvetica,sans-serif;background:var(--bg);margin:0;padding:24px;color:#222}
+    .container{max-width:1000px;margin:0 auto}
+    h1{margin:0 0 14px;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 18px rgba(20,20,40,0.06)}
+    label{display:block;font-size:13px;margin:8px 0 6px}
+    input[type=text], input[type=number]{width:100%;padding:8px;border:1px solid #e6e9ef;border-radius:8px;font-size:14px}
+    button{cursor:pointer;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-weight:600}
+    .btn-ghost{background:transparent;color:var(--accent);border:1px solid rgba(0,0,0,0.06)}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px 6px;text-align:left;border-bottom:1px solid #f0f2f6;font-size:14px}
+    th{font-size:13px;color:var(--muted)}
+    .actions button{margin-right:6px}
+    .stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .stat{background:#fbfbfd;padding:10px;border-radius:8px;min-width:180px}
+    .small{font-size:12px;color:var(--muted)}
+    .error{color:#b00020;font-size:13px;margin-top:6px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>gestión de productos</h1>
+    <div class="grid">
+      <div class="card">
+        <form id="productoForm">
+          <input type="hidden" id="modo" value="agregar">
+          <label for="codigo">código</label>
+          <input id="codigo" type="text" required placeholder="Ref11" />
+
+          <label for="nombre">nombre</label>
+          <input id="nombre" type="text" required placeholder="Manzanas" />
+
+          <label for="precio">precio</label>
+          <input id="precio" type="number" required min="0" placeholder="5000" />
+
+          <label for="inventario">inventario</label>
+          <input id="inventario" type="number" required min="0" placeholder="10" />
+
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button type="submit" id="btnEnviar">Agregar</button>
+            <button type="button" class="btn-ghost" id="btnLimpiar">Limpiar</button>
+            <div class="small" style="margin-left:auto">Pulsa editar en una fila para cargar en el formulario</div>
+          </div>
+          <div id="mensaje" class="error" role="status" aria-live="polite"></div>
+        </form>
+
+        <div style="margin-top:18px">
+          <h2 style="font-size:15px;margin:0 0 8px">lista de productos</h2>
+          <table id="tabla">
+            <thead>
+              <tr><th>código</th><th>nombre</th><th>precio</th><th>inventario</th><th>acciones</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:15px;margin:0 0 8px">estadísticas</h2>
+        <div class="stats">
+          <div class="stat">
+            <div class="small">producto precio mayor</div>
+            <div id="mayorNombre">-</div>
+            <div class="small" id="mayorPrecio"></div>
+          </div>
+          <div class="stat">
+            <div class="small">producto precio menor</div>
+            <div id="menorNombre">-</div>
+            <div class="small" id="menorPrecio"></div>
+          </div>
+          <div class="stat">
+            <div class="small">promedio de precios</div>
+            <div id="promedio">-</div>
+            <div class="small">(suma precios / cantidad)</div>
+          </div>
+          <div class="stat">
+            <div class="small">valor total inventario</div>
+            <div id="valorTotal">-</div>
+            <div class="small">(precio * inventario) sumado</div>
+          </div>
+        </div>
+
+        <hr style="margin:14px 0;border:none;border-top:1px solid #f0f2f6" />
+        <div class="small">Prueba rápida: botones para acciones de ejemplo</div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btnCargarEjemplo" class="btn-ghost">cargar BD ejemplo</button>
+          <button id="btnReset" class="btn-ghost">resetear BD</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // base de datos inicial
+    let BD = [
+      {codigo: "Ref1", nombre: "Manzanas", precio: 5000, inventario: 25},
+      {codigo: "Ref2", nombre: "Limones", precio: 2300, inventario: 15},
+      {codigo: "Ref3", nombre: "Peras", precio: 2700, inventario: 33},
+      {codigo: "Ref4", nombre: "Arandanos", precio: 9300, inventario: 5},
+      {codigo: "Ref5", nombre: "Tomates", precio: 2100, inventario: 42},
+      {codigo: "Ref6", nombre: "Fresas", precio: 4100, inventario: 3},
+      {codigo: "Ref7", nombre: "Helado", precio: 4500, inventario: 41},
+      {codigo: "Ref8", nombre: "Galletas", precio: 500, inventario: 8},
+      {codigo: "Ref9", nombre: "Chocolates", precio: 3500, inventario: 80},
+      {codigo: "Ref10", nombre: "Jamon", precio: 15000, inventario: 10}
+    ];
+
+    // refs DOM
+    const tbody = document.querySelector('#tabla tbody');
+    const form = document.getElementById('productoForm');
+    const modoInput = document.getElementById('modo');
+    const codigoInput = document.getElementById('codigo');
+    const nombreInput = document.getElementById('nombre');
+    const precioInput = document.getElementById('precio');
+    const inventarioInput = document.getElementById('inventario');
+    const mensaje = document.getElementById('mensaje');
+    const btnEnviar = document.getElementById('btnEnviar');
+
+    // estadísticas refs
+    const mayorNombre = document.getElementById('mayorNombre');
+    const mayorPrecio = document.getElementById('mayorPrecio');
+    const menorNombre = document.getElementById('menorNombre');
+    const menorPrecio = document.getElementById('menorPrecio');
+    const promedioEl = document.getElementById('promedio');
+    const valorTotalEl = document.getElementById('valorTotal');
+
+    // render tabla y stats
+    function render() {
+      // tabla
+      tbody.innerHTML = '';
+      BD.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${p.codigo}</td>
+          <td>${p.nombre}</td>
+          <td>${p.precio.toLocaleString()}</td>
+          <td>${p.inventario}</td>
+          <td class="actions">
+            <button class="btn-ghost" data-codigo="${p.codigo}" onclick="editarProducto('${p.codigo}')">editar</button>
+            <button class="btn-ghost" data-codigo="${p.codigo}" onclick="eliminarProducto('${p.codigo}')">borrar</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+
+      // stats
+      if (BD.length === 0) {
+        mayorNombre.textContent = '-'; mayorPrecio.textContent = '';
+        menorNombre.textContent = '-'; menorPrecio.textContent = '';
+        promedioEl.textContent = '-'; valorTotalEl.textContent = '-';
+        return;
+      }
+
+      const mayor = BD.reduce((max,p)=> p.precio > max.precio ? p : max, BD[0]);
+      const menor = BD.reduce((min,p)=> p.precio < min.precio ? p : min, BD[0]);
+      const sumaPrecios = BD.reduce((s,p)=> s + p.precio, 0);
+      const promedio = Math.round(sumaPrecios / BD.length);
+      const valorTotal = BD.reduce((s,p)=> s + (p.precio * p.inventario), 0);
+
+      mayorNombre.textContent = mayor.nombre;
+      mayorPrecio.textContent = mayor.precio.toLocaleString();
+      menorNombre.textContent = menor.nombre;
+      menorPrecio.textContent = menor.precio.toLocaleString();
+      promedioEl.textContent = promedio.toLocaleString();
+      valorTotalEl.textContent = valorTotal.toLocaleString();
+    }
+
+    // agregar producto
+    function agregarProducto(obj) {
+      // validar código único
+      if (BD.some(p=> p.codigo === obj.codigo)) {
+        mensaje.textContent = 'El código ya existe. Usa actualizar o cambia el código.';
+        return false;
+      }
+      BD.push(obj);
+      mensaje.textContent = '';
+      return true;
+    }
+
+    // actualizar producto
+    function actualizarProducto(codigo, nuevos) {
+      const idx = BD.findIndex(p=> p.codigo === codigo);
+      if (idx === -1) { mensaje.textContent = 'Producto no encontrado.'; return false }
+      BD[idx] = {...BD[idx], ...nuevos};
+      mensaje.textContent = '';
+      return true;
+    }
+
+    // borrar producto
+    function borrarProducto(codigo) {
+      BD = BD.filter(p=> p.codigo !== codigo);
+      render();
+    }
+
+    // funciones llamadas desde HTML (necesarias para onclick inline)
+    window.editarProducto = function(codigo) {
+      const p = BD.find(x=> x.codigo === codigo);
+      if (!p) return;
+      modoInput.value = 'editar';
+      codigoInput.value = p.codigo;
+      codigoInput.disabled = true; // no permitir cambiar código al editar
+      nombreInput.value = p.nombre;
+      precioInput.value = p.precio;
+      inventarioInput.value = p.inventario;
+      btnEnviar.textContent = 'Actualizar';
+      mensaje.textContent = '';
+    }
+
+    window.eliminarProducto = function(codigo) {
+      if (!confirm('¿Eliminar producto?')) return;
+      borrarProducto(codigo);
+      // si estaba cargado en el formulario y coincidía, limpiar
+      if (codigoInput.value === codigo) {
+        limpiarFormulario();
+      }
+    }
+
+    // limpiar formulario
+    function limpiarFormulario() {
+      modoInput.value = 'agregar';
+      codigoInput.value = '';
+      codigoInput.disabled = false;
+      nombreInput.value = '';
+      precioInput.value = '';
+      inventarioInput.value = '';
+      btnEnviar.textContent = 'Agregar';
+      mensaje.textContent = '';
+    }
+
+    // manejar submit
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      const modo = modoInput.value;
+      const obj = {
+        codigo: codigoInput.value.trim(),
+        nombre: nombreInput.value.trim(),
+        precio: Number(precioInput.value) || 0,
+        inventario: Number(inventarioInput.value) || 0
+      };
+
+      if (!obj.codigo || !obj.nombre) {
+        mensaje.textContent = 'Completa todos los campos.';
+        return;
+      }
+
+      if (modo === 'agregar') {
+        const ok = agregarProducto(obj);
+        if (!ok) return;
+      } else {
+        actualizarProducto(obj.codigo, {nombre: obj.nombre, precio: obj.precio, inventario: obj.inventario});
+      }
+
+      limpiarFormulario();
+      render();
+    });
+
+    document.getElementById('btnLimpiar').addEventListener('click', limpiarFormulario);
+
+    // botones ejemplo
+    document.getElementById('btnCargarEjemplo').addEventListener('click', ()=>{
+      // ya está la BD con valores, solo render
+      render();
+    });
+    document.getElementById('btnReset').addEventListener('click', ()=>{
+      if (!confirm('resetear BD a vacía?')) return;
+      BD = [];
+      render();
+    });
+
+    // render inicial
+    render();
+  </script>
+</body>
+</html>
